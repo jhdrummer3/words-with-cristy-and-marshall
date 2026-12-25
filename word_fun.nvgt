@@ -30,4 +30,5 @@ void main() {
 	}
 	marshall("Bye bye! Come back soon for more word fun!");
 	wait(1800);
+	piper_stop();
 }

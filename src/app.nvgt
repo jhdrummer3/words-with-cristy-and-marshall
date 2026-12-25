@@ -14,7 +14,7 @@
 #include "goals.nvgt"
 #include "profiles.nvgt"
 
-const string VERSION = "2.2.0";
+const string VERSION = "2.3.0";
 const string APP_NAME = "Words with Cristy & Marshall";
 
 string g_folder;           // where this player's scores and settings are kept
@@ -30,6 +30,7 @@ void load_settings() {
 	g_grade = 2;
 	g_timers_on = true;
 	g_robot_voices = true;
+	g_robot_style = ROBOT_STYLE_NATURAL;
 	if (!file_exists(settings_path())) return;
 	string[]@ lines = file_get_contents(settings_path()).split("\n");
 	for (uint i = 0; i < lines.length(); i++) {
@@ -43,6 +44,7 @@ void load_settings() {
 		else if (k == "grade") g_grade = parse_int(v);
 		else if (k == "timers") g_timers_on = v != "0";
 		else if (k == "robot_voices") g_robot_voices = v != "0";
+		else if (k == "robot_style") g_robot_style = v == "1" ? ROBOT_STYLE_ROBOT : ROBOT_STYLE_NATURAL;
 	}
 	if (g_volume < -30 || g_volume > 0) g_volume = 0;
 	if (g_touch_mode < 0 || g_touch_mode > 2) g_touch_mode = TOUCH_MODE_TAP;
@@ -50,7 +52,7 @@ void load_settings() {
 }
 
 void save_settings() {
-	file_put_contents(settings_path(), "volume=" + g_volume + "\ntouch_mode=" + g_touch_mode + "\ngrade=" + g_grade + "\ntimers=" + (g_timers_on ? 1 : 0) + "\nrobot_voices=" + (g_robot_voices ? 1 : 0) + "\n");
+	file_put_contents(settings_path(), "volume=" + g_volume + "\ntouch_mode=" + g_touch_mode + "\ngrade=" + g_grade + "\ntimers=" + (g_timers_on ? 1 : 0) + "\nrobot_voices=" + (g_robot_voices ? 1 : 0) + "\nrobot_style=" + g_robot_style + "\n");
 	sound_master_volume = float(g_volume);
 }
 
@@ -205,7 +207,8 @@ void settings_menu() {
 		menu@ m = make_menu("Settings." + nav_hint());
 		m.add_item("Grade: " + grade_name(g_grade), "grade");
 		m.add_item("Question timers: " + (g_timers_on ? "on. Levels 31 and up, and the one-minute games, have a clock" : "off. No clock anywhere, take your time"), "timers");
-		m.add_item("Robot voices: " + (g_robot_voices ? "on. Cristy and Marshall talk like real robots" : "off. Cristy and Marshall talk through your screen reader"), "robots");
+		m.add_item("Robot voices: " + (g_robot_voices ? "on. Cristy and Marshall talk in their own voices" : "off. Cristy and Marshall talk through your screen reader"), "robots");
+		if (g_robot_voices) m.add_item("How they sound: " + (g_robot_style == ROBOT_STYLE_NATURAL ? "natural, like real people" : "robot, metal and buzzy"), "style");
 		m.add_item("Sound volume: " + (g_volume == 0 ? "loudest" : "" + g_volume), "volume");
 		if (!system_is_mobile) m.add_item("Touch screen: " + touch_mode_name(g_touch_mode), "touch");
 		if (system_is_mobile) m.add_item("Speech: " + speech_mode_name(g_speech_mode), "speech");
@@ -232,6 +235,11 @@ void settings_menu() {
 			if (g_robot_voices) cristy("Robot voices on. Beep boop! This is how I sound now.");
 			else say("Robot voices off. Cristy and Marshall talk through your screen reader.", true);
 		}
+		else if (c == "style") {
+			g_robot_style = g_robot_style == ROBOT_STYLE_NATURAL ? ROBOT_STYLE_ROBOT : ROBOT_STYLE_NATURAL;
+			g_robot_working = true;  // try the voice again
+			cristy(g_robot_style == ROBOT_STYLE_NATURAL ? "Natural voices. This is how I sound now." : "Robot voices. Beep boop! This is how I sound now.");
+		}
 		save_settings();
 		sfx("saved");
 	}
@@ -242,7 +250,7 @@ void help_menu() {
 		APP_NAME + ", version " + VERSION + ": 105 word games for every level, from Pre-K to College.",
 		"Use the Up and Down arrows to read this help one line at a time. Escape goes back.",
 		"Cristy is a pink robot who asks the questions. You hear a bright chirp when she talks. Marshall is a blue robot who cheers you on and helps. You hear a low boop when he talks.",
-		"Robot voices: Cristy and Marshall talk in real robot voices, Cristy high and bright, Marshall low and buzzy. Everything else is read by your screen reader. Any key stops a robot talking. Their words also go to a braille display. To hear them through your screen reader instead, turn Robot voices off in Settings.",
+		"Robot voices: Cristy and Marshall talk in their own voices. Everything else is read by your screen reader. Any key stops a robot talking. Their words also go to a braille display. In Settings, How they sound chooses natural voices, which sound like real people (Cristy a woman's voice, Marshall a man's voice), or robot voices, metal and buzzy, Cristy high and bright and Marshall low. To hear them through your screen reader instead, turn Robot voices off in Settings.",
 		"Sign in: each player chooses their name, with a PIN if they want one. Your grade, open levels and best scores are saved for you.",
 		"Grade: choose Pre-K, Kindergarten, Grades 1 and 2, Grades 3 to 5, Middle School, High School, or College. The words and questions fit your grade. Each game has 100 levels in each grade, in 10 stages of 10: Warm Up, More Choices, Getting Tricky, Beat the Clock (each question has a timer), Faster Clock, No Hints, Mixed Grades (harder words sneak in), Word Expert, Lightning Fast, and Champion. Every 10th level is Marshall's Challenge, where you may miss only one.",
 		"In most games, Cristy asks a question. Use Up and Down to hear the answers, and Enter to choose. Number keys 1 to 9 choose straight away. R reads the question again. A reads all the answers. H asks Marshall for a hint: he takes away one wrong answer. S says your score. Escape pauses.",

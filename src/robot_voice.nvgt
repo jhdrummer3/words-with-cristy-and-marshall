@@ -1,12 +1,18 @@
-// Words with Cristy & Marshall: real robot voices for Cristy and Marshall.
+// Words with Cristy & Marshall: Cristy and Marshall's own voices.
 //
-// Each robot line is turned into speech as sound, then given a robot sound:
-// a metal ring (ring modulation) and a short echo inside a metal body (a comb
-// filter). Cristy is higher and brighter, Marshall lower and buzzier.
+// Each robot line is turned into speech as sound. Two styles (Settings):
+// - Natural (the default): they sound like real people, Cristy a woman's
+//   voice and Marshall a man's voice, with nothing added.
+// - Robot: the old sound, with a metal ring (ring modulation) and a short
+//   echo inside a metal body (a comb filter). Cristy is higher and brighter,
+//   Marshall lower and buzzier.
 //
 // Where the speech comes from:
-// - Linux and Sona: eSpeak NG (the program espeak-ng), run by the game,
-//   because speech-dispatcher can only play speech, not hand it back.
+// - Linux and Sona: Piper, natural neural voices that run on this computer
+//   with no internet (tools/voice_helper.py, started once when the game
+//   starts; the Sona package lists it in natural_voices.cfg). If Piper is not
+//   there, eSpeak NG (the program espeak-ng), run by the game, because
+//   speech-dispatcher can only play speech, not hand it back.
 // - Windows and Android: the computer's or phone's own voice (tts_voice).
 // If none of these works, the line goes to the screen reader as before, so
 // the game is never silent. The text also goes to a braille display.
@@ -19,6 +25,15 @@
 // Robot voices can be turned off in Settings.
 
 bool g_robot_voices = true;
+int g_robot_style = 0;         // ROBOT_STYLE_NATURAL or ROBOT_STYLE_ROBOT
+const int ROBOT_STYLE_NATURAL = 0;
+const int ROBOT_STYLE_ROBOT = 1;
+// Piper, the natural voices on Linux.
+process@ g_piper = null;
+string g_piper_port_file;
+string g_piper_port;
+uint g_piper_started = 0;
+bool g_piper_failed = false;
 sound@ g_robot_sound = null;
 tts_voice@ g_robot_tts = null;
 bool g_robot_tts_tried = false;
@@ -132,6 +147,76 @@ string robot_text_filter(const string&in text) {
 
 void robot_setup() {
 	@tts_default_text_processing_callback = robot_text_filter;
+	piper_start();
+}
+
+// ---- Piper (natural voices on Linux) ----
+
+// Reads natural_voices.cfg next to the game: lines like helper=..., cristy=...,
+// marshall=... . Returns "" for a missing key.
+string piper_setting(const string&in key) {
+	if (!file_exists("natural_voices.cfg")) return "";
+	string[]@ lines = file_get_contents("natural_voices.cfg").split("\n");
+	for (uint i = 0; i < lines.length(); i++) {
+		string l = lines[i].trim_whitespace();
+		if (l.find(key + "=") == 0) return l.substr(key.length() + 1);
+	}
+	return "";
+}
+
+// Starts the voice helper in the background, once. It loads the two voices
+// (about 3 seconds) while the player signs in.
+void piper_start() {
+	if (system_is_mobile || system_is_windows || @g_piper != null || g_piper_failed) return;
+	string helper = piper_setting("helper"), c = piper_setting("cristy"), m = piper_setting("marshall");
+	if (helper.empty() || !file_exists(helper) || !file_exists(c) || !file_exists(m)) {
+		g_piper_failed = true;
+		return;
+	}
+	g_piper_port_file = g_root + "/voice_port";
+	if (file_exists(g_piper_port_file)) file_delete(g_piper_port_file);
+	string[] args = {helper, g_piper_port_file, c, m};
+	@g_piper = run(args, 0);
+	if (@g_piper == null || !g_piper.valid) {
+		@g_piper = null;
+		g_piper_failed = true;
+		return;
+	}
+	g_piper_started = ticks();
+}
+
+// The helper's address, waiting for it the first time (at most 10 seconds
+// after the game started). "" if it is not working.
+string piper_port() {
+	if (!g_piper_port.empty()) return g_piper_port;
+	if (@g_piper == null || g_piper_failed) return "";
+	while (!file_exists(g_piper_port_file)) {
+		if (ticks() - g_piper_started > 10000) {
+			g_piper_failed = true;
+			robot_test_note("natural voices did not start; using eSpeak");
+			return "";
+		}
+		wait(20);
+	}
+	g_piper_port = file_get_contents(g_piper_port_file).trim_whitespace();
+	return g_piper_port;
+}
+
+string piper_wav(const string&in text, int who) {
+	string port = piper_port();
+	if (port.empty()) return "";
+	string wav = url_post("http://127.0.0.1:" + port + (who == ROBOT_CRISTY ? "/cristy" : "/marshall"), text);
+	if (wav.length() < 100 || wav.substr(0, 4) != "RIFF") {
+		g_piper_failed = true;  // eSpeak from now on, so the game keeps talking
+		robot_test_note("natural voice failed; using eSpeak");
+		return "";
+	}
+	return wav;
+}
+
+void piper_stop() {
+	if (@g_piper != null) g_piper.kill(true);
+	@g_piper = null;
 }
 
 // ---- Making the speech ----
@@ -168,6 +253,10 @@ string espeak_program() {
 // The spoken line as a WAV file in memory, or "" if no voice could make it.
 string robot_speech_wav(const string&in text, int who) {
 	if (!system_is_mobile && !system_is_windows) {
+		if (g_robot_style == ROBOT_STYLE_NATURAL) {
+			string natural = piper_wav(text, who);
+			if (!natural.empty()) return natural;
+		}
 		string prog = espeak_program();
 		// Cristy: a higher voice; Marshall: a lower one. A space in front of the
 		// text keeps a line that starts with "-" from being read as an option.
@@ -267,6 +356,14 @@ void robot_effect(float[]& s, int rate, float ring_hz, float comb_ms, float mix)
 	for (uint i = 0; i < n; i++) s[i] *= gain;
 }
 
+// Natural style: nothing added, only the same even loudness as the robot sound.
+void robot_even_loudness(float[]& s) {
+	float peak = 0.0001;
+	for (uint i = 0; i < s.length(); i++) { float a = s[i] < 0 ? -s[i] : s[i]; if (a > peak) peak = a; }
+	float gain = 0.85 / peak;
+	for (uint i = 0; i < s.length(); i++) s[i] *= gain;
+}
+
 // Tests only: when the file robot_test_log is in the game's folder, robot
 // lines are also written to robot_lines.txt there, so a test can check them.
 void robot_test_log(int who, const string&in text) {
@@ -311,8 +408,10 @@ bool robot_play(const string&in text, int who) {
 		g_robot_working = false;  // do not try again on every line
 		return false;
 	}
-	if (who == ROBOT_CRISTY) robot_effect(samples, rate, 70.0, 4.0, 0.5);
-	else robot_effect(samples, rate, 45.0, 8.0, 0.5);
+	if (g_robot_style == ROBOT_STYLE_ROBOT) {
+		if (who == ROBOT_CRISTY) robot_effect(samples, rate, 70.0, 4.0, 0.5);
+		else robot_effect(samples, rate, 45.0, 8.0, 0.5);
+	} else robot_even_loudness(samples);
 	sound s;
 	if (!s.load_pcm(samples, rate, 1)) return false;
 	// Windows and phones use one voice for both robots when there is only
@@ -327,5 +426,6 @@ bool robot_play(const string&in text, int who) {
 	@g_robot_sound = s;
 	screen_reader_braille(text);
 	robot_test_log(who, text);
+	robot_test_note("voice: " + (g_robot_style == ROBOT_STYLE_ROBOT ? "robot" : "natural") + ", " + (!g_piper_port.empty() && !g_piper_failed ? "Piper" : (system_is_mobile || system_is_windows) ? "system voice" : "eSpeak") + ", " + rate + " Hz");
 	return true;
 }

@@ -124,6 +124,9 @@ echo "--- robot lines (first 15)"; head -15 "$ROBOT" 2>/dev/null
 fail=0
 grep -q "^Cristy: " "$ROBOT" 2>/dev/null || { echo "MISSING: Cristy's robot voice"; fail=1; }
 grep -q "^Marshall: " "$ROBOT" 2>/dev/null || { echo "MISSING: Marshall's robot voice"; fail=1; }
+# Natural voices (2.3.0): Piper made the lines, and its helper stopped with the game.
+grep -q "^Note: voice: natural, Piper" "$ROBOT" 2>/dev/null || { echo "MISSING: natural Piper voice"; fail=1; }
+sleep 2; pgrep -f "word-fun-voices $XDG_DATA_HOME" >/dev/null && { echo "PROBLEM: the voice helper is still running"; fail=1; }
 if [ -n "${WHISPER:-}" ] && [ -n "${WHISPER_MODEL:-}" ] && [ -s "$T/heard.wav" ]; then
   "$WHISPER" -m "$WHISPER_MODEL" -f "$T/heard.wav" -nt -np -l en 2>/dev/null > "$T/heard.txt"
   echo "--- heard by Whisper (start)"; head -c 600 "$T/heard.txt"; echo

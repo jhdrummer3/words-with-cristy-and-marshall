@@ -16,14 +16,19 @@ Marshall is a blue robot, Cristy's best buddy. You hear a low boop when he
 talks. He helps when an answer is tricky: press H in a game and he takes
 away one wrong answer.
 
-Robot voices (new in 2.2.0): Cristy and Marshall talk in real robot voices.
-Cristy is high and bright, Marshall low and buzzy. Everything else (menus,
-answers, scores) is read by your screen reader as before. Any key stops a
-robot talking at once and still does its job. Their words also go to a
-braille display. To hear them through your screen reader instead, turn
-Robot voices off in Settings.
-On Linux and Sona the robot voices are made with eSpeak NG (espeak-ng); on
-Windows and Android with the computer's or phone's own voice. If no voice
+Robot voices: Cristy and Marshall talk in their own voices. New in 2.3.0:
+they sound natural, like real people, Cristy with a woman's voice and
+Marshall with a man's voice. In Settings, How they sound switches to the
+robot sound from 2.2.0 (metal and buzzy, Cristy high and bright, Marshall
+low). Everything else (menus, answers, scores) is read by your screen reader
+as before. Any key stops a robot talking at once and still does its job.
+Their words also go to a braille display. To hear them through your screen
+reader instead, turn Robot voices off in Settings.
+On Sona and with Nix the natural voices are Piper voices that run on your
+computer, with no internet (Cristy: Kristin, public domain; Marshall: Joe,
+CC0). On other Linux
+systems, and for the robot sound, they are made with eSpeak NG (espeak-ng);
+on Windows and Android with the computer's or phone's own voice. If no voice
 can be made, Cristy and Marshall talk through the screen reader.
 
 Grades
